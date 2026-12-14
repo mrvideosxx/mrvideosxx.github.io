@@ -177,28 +177,71 @@
   </div>
 
 <script>
-  // Pass through any BeMob URL parameters if needed & set up interactive unlock + Back-Button monetization
-  var CLICK_URL = "https://hbexs.bemobtrk.com/click";
-  var BACK_SMARTLINK_URL = "https://hbexs.bemobtrk.com/go/210ff643-4aab-4927-aa6c-904afb3229c5";
-
-  function unlockGame() {
-    document.getElementById("lockedView").style.display = "none";
-    var u = document.getElementById("unlockedView");
-    u.style.display = "flex";
-    document.getElementById("scratchCard").style.background = "linear-gradient(135deg, #059669 0%, #10b981 100%)";
-    setTimeout(function() {
-      window.location.href = CLICK_URL;
-    }, 350);
-  }
-
-  // Back-button monetization to Mobidea Mainstream Smartlink (tracked via BeMob)
   (function() {
-    try {
-      window.history.pushState({ page: 1 }, "", window.location.href);
-      window.addEventListener("popstate", function() {
-        window.location.replace(BACK_SMARTLINK_URL);
-      });
-    } catch (e) {}
+    var BASE_CLICK_URL = "https://hbexs.bemobtrk.com/click";
+    var BASE_BACK_URL = "https://hbexs.bemobtrk.com/go/210ff643-4aab-4927-aa6c-904afb3229c5";
+
+    function getParam(name) {
+      var m = new RegExp("[?&]" + name + "=([^&#]*)").exec(window.location.search);
+      return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : "";
+    }
+
+    var bemobData = getParam("bemobdata");
+    var cid = getParam("cid");
+    var clickQs = [];
+    if (bemobData) clickQs.push("bemobdata=" + encodeURIComponent(bemobData));
+    if (cid) clickQs.push("cid=" + encodeURIComponent(cid));
+
+    var finalClickUrl = BASE_CLICK_URL + (clickQs.length ? "?" + clickQs.join("&") : "");
+
+    // Extract site_id (c1=...) from bemobdata if present so Back-Button also tracks site_id
+    var siteMatch = bemobData ? /(?:^|\.\.)c1=([^.]*)/.exec(bemobData) : null;
+    var siteId = getParam("site_id") || (siteMatch ? siteMatch[1] : "");
+    var finalBackUrl = BASE_BACK_URL + (siteId ? "?site_id=" + encodeURIComponent(siteId) : "");
+
+    var ctaEl = document.getElementById("ctaLink");
+    if (ctaEl) ctaEl.href = finalClickUrl;
+
+    var navigatingToCta = false;
+    if (ctaEl) {
+      ctaEl.addEventListener("click", function() { navigatingToCta = true; });
+    }
+
+    window.unlockGame = function() {
+      navigatingToCta = true;
+      document.getElementById("lockedView").style.display = "none";
+      var u = document.getElementById("unlockedView");
+      u.style.display = "flex";
+      document.getElementById("scratchCard").style.background = "linear-gradient(135deg, #059669 0%, #10b981 100%)";
+      setTimeout(function() {
+        window.location.href = finalClickUrl;
+      }, 120);
+    };
+
+    // Back-button monetization (onload + first user touch/scroll to satisfy Chrome Android Back-Forward intervention)
+    var userPushArmed = false;
+    function armBackState() {
+      try {
+        window.history.pushState({ page: 1 }, "", window.location.href);
+      } catch (e) {}
+    }
+    armBackState();
+
+    function onFirstGesture(ev) {
+      if (userPushArmed || navigatingToCta) return;
+      var t = ev && ev.target;
+      if (t && t.closest && (t.closest("#ctaLink") || t.closest("#scratchCard"))) return;
+      userPushArmed = true;
+      armBackState();
+    }
+    window.addEventListener("touchstart", onFirstGesture, { passive: true });
+    window.addEventListener("scroll", onFirstGesture, { passive: true });
+
+    window.addEventListener("popstate", function() {
+      if (!navigatingToCta) {
+        window.location.replace(finalBackUrl);
+      }
+    });
   })();
 </script>
 </body>
